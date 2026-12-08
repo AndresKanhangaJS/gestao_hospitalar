@@ -20,6 +20,7 @@ class RoleSeeder extends Seeder
             "Enfermeiro",
             "Recepcionista",
             "Laboratorista",
+            "Farmacêutico",
         ];
 
         foreach($roles as $key => $value){

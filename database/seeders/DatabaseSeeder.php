@@ -22,6 +22,9 @@ class DatabaseSeeder extends Seeder
             RolePermissionSeeder::class,
             ExameModuloSeeder::class,
             TiposAtendimentosSeeder::class,
+            EstoqueSeeder::class,
+            FarmaciaSeeder::class,
+            FaturacaoSeeder::class,
         ]);
     }
 }

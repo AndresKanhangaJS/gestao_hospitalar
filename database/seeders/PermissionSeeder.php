@@ -95,10 +95,41 @@ class PermissionSeeder extends Seeder
             "gestao_tipos_atendimentos.menu",
             //
             "gestao_exames.menu",
+            //
+            "gestao_stock.menu",
+            "estoque_produtos.menu",
+            "estoque_produtos.listar",
+            "estoque_produtos.detalhes",
+            "estoque_produtos.registar",
+            "estoque_produtos.editar",
+            "estoque_produtos.eliminar",
+            //
+            "farmacia.menu",
+            "farmacia_dispensacoes.menu",
+            "farmacia_dispensacoes.listar",
+            "farmacia_dispensacoes.registar",
+            "farmacia_dispensacoes.eliminar",
+            //
+            "faturacao.menu",
+            "faturacao_clientes.menu",
+            "faturacao_clientes.listar",
+            "faturacao_clientes.detalhes",
+            "faturacao_clientes.registar",
+            "faturacao_clientes.editar",
+            "faturacao_clientes.eliminar",
+            "faturacao_faturas.menu",
+            "faturacao_faturas.listar",
+            "faturacao_faturas.detalhes",
+            "faturacao_faturas.registar",
+            "faturacao_faturas.editar",
+            "faturacao_faturas.eliminar",
+            "faturacao_pagamentos.registar",
+            //
+            "auditoria.listar",
         ];
 
         foreach($permissions as $key => $value){
-            $permission = Permission::create(['name' => $value]);
+            $permission = Permission::firstOrCreate(['name' => $value, 'guard_name' => 'web']);
         }
     }
 }

@@ -41,6 +41,11 @@
                     </a>
                     <div class="collapse menu-dropdown" id="sidebarConfigs">
                         <ul class="nav nav-sm flex-column">
+                            @can('auditoria.listar')
+                            <li class="nav-item">
+                                <a href="{{ route('auditoria.index') }}" class="nav-link"> Auditoria </a>
+                            </li>
+                            @endcan
                             @can('gestao_empresas.menu')
                             <li class="nav-item">
                                 <a href="{{ route('empresas.index') }}" class="nav-link" data-key="t-convenios"> Empresas </a>
@@ -170,6 +175,62 @@
                             <li class="nav-item">
                                 <a href="{{ route('laboratorio.index') }}" class="nav-link">
                                     Laboratório
+                                </a>
+                            </li>
+                        </ul>
+                    </div>
+                </li>
+                @endcan
+
+                @can('gestao_stock.menu')
+                <li class="nav-item">
+                    <a class="nav-link menu-link" href="#sidebarGestStock" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="sidebarGestStock">
+                        <i class="ri-box-3-line"></i> <span data-key="t-stock">Stock</span>
+                    </a>
+                    <div class="collapse menu-dropdown" id="sidebarGestStock">
+                        <ul class="nav nav-sm flex-column">
+                            <li class="nav-item">
+                                <a href="{{ route('estoque_produtos.index') }}" class="nav-link">
+                                    Produtos
+                                </a>
+                            </li>
+                        </ul>
+                    </div>
+                </li>
+                @endcan
+
+                @can('farmacia.menu')
+                <li class="nav-item">
+                    <a class="nav-link menu-link" href="#sidebarGestFarmacia" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="sidebarGestFarmacia">
+                        <i class="ri-drop-line"></i> <span data-key="t-farmacia">Farmácia</span>
+                    </a>
+                    <div class="collapse menu-dropdown" id="sidebarGestFarmacia">
+                        <ul class="nav nav-sm flex-column">
+                            <li class="nav-item">
+                                <a href="{{ route('farmacia_dispensacoes.index') }}" class="nav-link">
+                                    Dispensações
+                                </a>
+                            </li>
+                        </ul>
+                    </div>
+                </li>
+                @endcan
+
+                @can('faturacao.menu')
+                <li class="nav-item">
+                    <a class="nav-link menu-link" href="#sidebarGestFaturacao" data-bs-toggle="collapse" role="button" aria-expanded="false" aria-controls="sidebarGestFaturacao">
+                        <i class="ri-money-dollar-circle-line"></i> <span data-key="t-faturacao">Facturação</span>
+                    </a>
+                    <div class="collapse menu-dropdown" id="sidebarGestFaturacao">
+                        <ul class="nav nav-sm flex-column">
+                            <li class="nav-item">
+                                <a href="{{ route('faturacao_faturas.index') }}" class="nav-link">
+                                    Faturas
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="{{ route('faturacao_clientes.index') }}" class="nav-link">
+                                    Clientes
                                 </a>
                             </li>
                         </ul>

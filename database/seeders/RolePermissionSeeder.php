@@ -34,7 +34,8 @@ class RolePermissionSeeder extends Seeder
         $adminRole = Role::where('name', 'Administrador')->first();
 
         if ($adminRole) {
-            $userPermissions = Permission::where('name', 'like', 'usuarios.%')->get();
+            $userPermissions = Permission::where('name', 'like', 'usuarios.%')
+                ->orWhere('name', 'auditoria.listar')->get();
             $adminRole->syncPermissions($userPermissions);
         }
 
@@ -68,6 +69,16 @@ class RolePermissionSeeder extends Seeder
                     'pacientes.editar',
                     'episodios.registar',
                     'episodios.detalhes',
+                    //
+                    'faturacao.menu',
+                    'faturacao_clientes.menu',
+                    'faturacao_clientes.listar',
+                    'faturacao_clientes.registar',
+                    'faturacao_clientes.editar',
+                    'faturacao_faturas.menu',
+                    'faturacao_faturas.listar',
+                    'faturacao_faturas.registar',
+                    'faturacao_pagamentos.registar',
                 ])->get();
 
                 $recepcionistaRole->syncPermissions($recepcionistaPermissions);
@@ -89,6 +100,7 @@ class RolePermissionSeeder extends Seeder
                     'pacientes.triagem',
                     'pacientes.fazer_triagem',
                     'episodios.listar',
+                    'episodios.detalhes',
                 ])->get();
 
                 $enfermeiroRole->syncPermissions($enfermeiroPermissions);
@@ -131,6 +143,29 @@ class RolePermissionSeeder extends Seeder
                 ])->get();
 
                 $labRole->syncPermissions($labPermissions);
+            }
+
+        /*
+        |--------------------------------------------------------------------------
+        | 8. Farmacêutico -> Permissões
+        |--------------------------------------------------------------------------
+        */
+        $farmRole = Role::where('name', 'Farmacêutico')->first();
+
+            if ($farmRole) {
+                $farmPermissions = Permission::whereIn('name', [
+                    'gestao_stock.menu',
+                    'estoque_produtos.menu',
+                    'estoque_produtos.listar',
+                    'estoque_produtos.registar',
+                    'estoque_produtos.editar',
+                    'farmacia.menu',
+                    'farmacia_dispensacoes.menu',
+                    'farmacia_dispensacoes.listar',
+                    'farmacia_dispensacoes.registar',
+                ])->get();
+
+                $farmRole->syncPermissions($farmPermissions);
             }
     }
 }
