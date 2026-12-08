@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class ResultadoExame extends Model
 {
+    use \App\Traits\Auditable;
     protected $table = 'resultados_exames';
 
     protected $fillable = [

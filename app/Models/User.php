@@ -11,6 +11,7 @@ use App\Models\Medico;
 
 class User extends Authenticatable
 {
+    use \App\Traits\Auditable;
     /** @use HasFactory<\Database\Factories\UserFactory> */
     use HasFactory, Notifiable, HasRoles;
 

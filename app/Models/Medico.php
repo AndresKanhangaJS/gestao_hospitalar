@@ -11,6 +11,7 @@ use App\Traits\HasHashId;
 
 class Medico extends Model
 {
+    use \App\Traits\Auditable;
     use HasFactory, SoftDeletes, HasHashId;
 
     protected $fillable = [

@@ -15,6 +15,7 @@ use App\Models\NotaClinica;
 
 class Episodio extends Model
 {
+    use \App\Traits\Auditable;
     use SoftDeletes, HasHashId;
 
     protected $table = 'episodios';

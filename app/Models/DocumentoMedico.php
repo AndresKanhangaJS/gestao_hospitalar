@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class DocumentoMedico extends Model
 {
+    use \App\Traits\Auditable;
     protected $table = 'documentos_medicos';
 
     protected $fillable = [
