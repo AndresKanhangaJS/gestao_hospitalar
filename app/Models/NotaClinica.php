@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class NotaClinica extends Model
 {
+    use \App\Traits\Auditable;
     use SoftDeletes;
 
     protected $table = 'notas_clinicas';
@@ -16,8 +17,15 @@ class NotaClinica extends Model
         'episodio_id', 'user_id_criacao', 'user_id_atualizacao',
         'queixa_principal', 'historia_doenca', 'exame_fisico',
         'diagnostico_hipotese', 'plano_tratamento', 'status', 'situacao',
-        'motivo_exclusao', 'user_id_delete', 'user_id_atualizacao'
+        'motivo_exclusao', 'user_id_delete', 'user_id_atualizacao',
+        'versao', 'motivo_ultima_edicao'
     ];
+
+    /** Versões anteriores desta nota, da mais recente para a mais antiga. */
+    public function versoes()
+    {
+        return $this->hasMany(NotaClinicaVersao::class, 'nota_clinica_id')->orderByDesc('versao');
+    }
 
     public function criador(): BelongsTo
     {

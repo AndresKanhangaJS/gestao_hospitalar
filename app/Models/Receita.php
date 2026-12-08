@@ -8,7 +8,10 @@ use App\Models\Medico;
 
 class Receita extends Model
 {
-    protected $fillable = ['episodio_id', 'medico_id', 'codigo_receita', 'observacoes_gerais'];
+    use \App\Traits\Auditable;
+    protected $fillable = ['episodio_id', 'medico_id', 'codigo_receita', 'observacoes_gerais', 'alerta_alergia', 'justificativa_alergia'];
+
+    protected $casts = ['alerta_alergia' => 'boolean'];
 
     public function itens() {
         return $this->hasMany(ReceitaItem::class);

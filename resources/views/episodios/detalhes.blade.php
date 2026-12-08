@@ -278,9 +278,14 @@
                                             <span class="badge bg-primary-subtle text-primary text-uppercase">Nota Médica</span>
                                         </div>
                                         <div class="flex-shrink-0 d-flex align-items-center gap-2">
-                                            @if($podeEditar && $nota->user_id == auth()->id())
+                                            @if($podeEditar && $nota->user_id_criacao == auth()->id())
                                                 <button type="button" class="btn btn-sm btn-soft-info" onclick="abrirModalEdicao({{ json_encode($nota) }})">
                                                     <i class="ri-edit-2-line"></i>
+                                                </button>
+                                            @endif
+                                            @if(($nota->versao ?? 1) > 1)
+                                                <button type="button" class="btn btn-sm btn-soft-secondary" onclick="verHistoricoNota({{ $nota->id }})" title="Ver versões anteriores desta nota">
+                                                    <i class="ri-history-line me-1"></i>v{{ $nota->versao }} · Histórico
                                                 </button>
                                             @endif
                                             <small class="text-muted fw-bold">
@@ -466,6 +471,9 @@
                             <tr>
                                 <td class="ps-3">
                                     <span class="fw-bold text-dark">{{ $receita->codigo_receita }}</span>
+                                    @if($receita->alerta_alergia)
+                                        <span class="badge bg-danger ms-1" title="{{ $receita->justificativa_alergia }}">Alerta de alergia</span>
+                                    @endif
                                 </td>
                                 <td>
                                     <div class="text-muted fs-11">
@@ -634,6 +642,14 @@
                         <div class="col-12">
                             <label class="form-label fw-bold">Conduta</label>
                             <textarea class="form-control" rows="2" name="plano_tratamento" id="edit_plano_tratamento"></textarea>
+                        </div>
+                        <div class="col-12">
+                            <div class="alert alert-warning border-0 mb-2 py-2 fs-13">
+                                <i class="ri-information-line me-1"></i>
+                                A versão actual ficará guardada no histórico do prontuário. Não é possível apagá-la.
+                            </div>
+                            <label class="form-label fw-bold">Motivo da alteração *</label>
+                            <textarea class="form-control" rows="2" name="motivo_edicao" id="edit_motivo_edicao" minlength="5" maxlength="500" required placeholder="Ex.: Correcção de dose, informação adicional do paciente..."></textarea>
                         </div>
                     </div>
                 </div>
@@ -941,7 +957,46 @@ function abrirModalEdicao(nota) {
     $('#edit_exame_fisico').val(nota.exame_fisico);
     $('#edit_diagnostico_hipotese').val(nota.diagnostico_hipotese);
     $('#edit_plano_tratamento').val(nota.plano_tratamento);
+    $('#edit_motivo_edicao').val('');
     $('#modalEditarNota').modal('show');
+}
+
+// HISTÓRICO DE VERSÕES DE UMA NOTA
+function verHistoricoNota(id) {
+    $.getJSON(`/notas-clinicas/${id}/historico`)
+        .done(function(r) {
+            const esc = (t) => $('<div>').text(t ?? '').html();
+            const campo = (rotulo, valor) => valor
+                ? `<div class="mb-1"><span class="text-muted fs-12 text-uppercase fw-bold">${rotulo}</span><div style="white-space:pre-wrap">${esc(valor)}</div></div>`
+                : '';
+
+            const blocos = (r.versoes || []).map(v => `
+                <div class="border rounded p-3 mb-3 text-start">
+                    <div class="d-flex justify-content-between mb-2">
+                        <span class="badge bg-secondary">Versão ${v.versao}</span>
+                        <small class="text-muted">Escrita por <strong>${esc(v.autor)}</strong> em ${esc(v.escrita_em)}</small>
+                    </div>
+                    ${campo('Queixa principal', v.queixa_principal)}
+                    ${campo('História da doença', v.historia_doenca)}
+                    ${campo('Exame físico', v.exame_fisico)}
+                    ${campo('Hipótese diagnóstica', v.diagnostico_hipotese)}
+                    ${campo('Conduta', v.plano_tratamento)}
+                    <div class="alert alert-warning py-2 mt-2 mb-0 fs-13">
+                        Substituída por <strong>${esc(v.substituida_por)}</strong> em ${esc(v.substituida_em)}.<br>
+                        <strong>Motivo:</strong> ${esc(v.motivo)}
+                    </div>
+                </div>`).join('');
+
+            Swal.fire({
+                title: `Histórico da nota (actual: versão ${r.versao_atual})`,
+                html: `<div style="max-height:60vh;overflow:auto">${blocos || '<p class="text-muted">Sem versões anteriores.</p>'}</div>`,
+                width: 760,
+                confirmButtonText: 'Fechar',
+            });
+        })
+        .fail(function(xhr) {
+            Swal.fire({ icon: 'error', title: 'Erro!', text: xhr.responseJSON?.message || 'Não foi possível carregar o histórico.' });
+        });
 }
 
 function finalizarAtendimento() {
@@ -949,17 +1004,18 @@ function finalizarAtendimento() {
 }
 
 // 4. REGISTAR RECEITA
-$('#form-receita').on('submit', function(e) {
-    e.preventDefault();
-    const btn = $(this).find('button[type="submit"]');
+function enviarReceita(form, extra) {
+    const btn = $(form).find('button[type="submit"]');
     const oldHtml = btn.html();
-
     btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span>');
+
+    const dados = new FormData(form);
+    Object.entries(extra || {}).forEach(([k, v]) => dados.set(k, v));
 
     $.ajax({
         url: "{{ route('receitas.store') }}",
         method: 'POST',
-        data: new FormData(this),
+        data: dados,
         processData: false,
         contentType: false,
         success: function(res) {
@@ -975,7 +1031,6 @@ $('#form-receita').on('submit', function(e) {
                 confirmButtonColor: '#0ab39c',
             }).then((result) => {
                 if (result.isConfirmed) {
-                    // Abre a rota de impressão em nova aba (ajuste o nome da rota conforme seu web.php)
                     window.open(`/receitas/${res.id_receita}/imprimir`, '_blank');
                 }
                 location.reload();
@@ -983,10 +1038,54 @@ $('#form-receita').on('submit', function(e) {
         },
         error: function(xhr) {
             btn.prop('disabled', false).html(oldHtml);
-            let erroMsg = xhr.responseJSON?.message || 'Falha ao salvar receita.';
+            const r = xhr.responseJSON || {};
+
+            // ALERTA DE ALERGIA: exige decisão e justificativa explícitas do médico
+            if (xhr.status === 409 && r.requires_confirmation) {
+                const esc = (t) => $('<div>').text(t ?? '').html();
+                const lista = (r.conflitos || []).map(c =>
+                    `<li><strong>${esc(c.medicamento)}</strong> <span class="text-muted">(${esc(c.motivo)}: ${esc(c.alergia)})</span></li>`
+                ).join('');
+
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Alerta de alergia',
+                    html: `<div class="text-start">
+                        <p class="mb-1">Alergias registadas: <strong class="text-danger">${esc(r.alergias_paciente)}</strong></p>
+                        <ul class="mb-3">${lista}</ul>
+                        <label class="form-label fw-semibold">Justificativa clínica para prescrever mesmo assim:</label>
+                        <textarea id="just-alergia" class="form-control" rows="3" placeholder="Mínimo 10 caracteres"></textarea>
+                    </div>`,
+                    showCancelButton: true,
+                    confirmButtonText: 'Prescrever mesmo assim',
+                    cancelButtonText: 'Voltar e corrigir',
+                    confirmButtonColor: '#dc3545',
+                    focusCancel: true,
+                    preConfirm: () => {
+                        const txt = document.getElementById('just-alergia').value.trim();
+                        if (txt.length < 10) {
+                            Swal.showValidationMessage('Indique a justificativa (mínimo 10 caracteres).');
+                            return false;
+                        }
+                        return txt;
+                    }
+                }).then((res) => {
+                    if (res.isConfirmed) {
+                        enviarReceita(form, { confirmar_alergia: 1, justificativa_alergia: res.value });
+                    }
+                });
+                return;
+            }
+
+            const erroMsg = r.message || 'Falha ao salvar receita.';
             Swal.fire({ icon: 'error', title: 'Erro!', text: erroMsg });
         }
     });
+}
+
+$('#form-receita').on('submit', function(e) {
+    e.preventDefault();
+    enviarReceita(this);
 });
 
 // Contador para índices únicos nos nomes dos inputs (ex: itens[1][medicamento])

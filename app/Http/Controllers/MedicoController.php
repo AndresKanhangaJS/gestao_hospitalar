@@ -141,7 +141,8 @@ class MedicoController extends Controller
         } catch (\Illuminate\Validation\ValidationException $e) {
             return response()->json(['success' => false, 'errors' => $e->errors()], 422);
         } catch (\Exception $e) {
-            return response()->json(['success' => false, 'message' => 'Erro: ' . $e->getMessage()], 500);
+            report($e);
+            return response()->json(['success' => false, 'message' => 'Erro. Tente novamente ou contacte o suporte.'], 500);
         }
     }
 
@@ -217,9 +218,10 @@ class MedicoController extends Controller
             ], 200);
 
         } catch (\Exception $e) {
+            report($e);
             return response()->json([
                 'status'  => 'error',
-                'message' => 'Erro ao atualizar: ' . $e->getMessage()
+                'message' => 'Erro ao atualizar. Tente novamente ou contacte o suporte.'
             ], 500);
         }
     }
@@ -267,9 +269,42 @@ class MedicoController extends Controller
                 'itens.*.duracao'     => 'required|string|max:100',
                 'itens.*.quantidade'  => 'required|string|max:100',
                 'observacoes_gerais'  => 'nullable|string|max:2000',
+                'confirmar_alergia'   => 'nullable|boolean',
+                'justificativa_alergia' => 'nullable|string|max:500',
             ]);
 
-            return DB::transaction(function () use ($validado) {
+            if ($bloqueio = $this->bloquearSeEpisodioFechado($validado['episodio_id'])) {
+                return $bloqueio;
+            }
+
+            // Segurança do doente: cruzar medicamentos com as alergias registadas
+            $paciente = \App\Models\Episodio::with('paciente')->find($validado['episodio_id'])?->paciente;
+            $conflitos = \App\Services\Clinico\VerificadorAlergias::conflitos(
+                $paciente?->alergias,
+                array_column($validado['itens'], 'medicamento')
+            );
+            $alertaAlergia = !empty($conflitos);
+
+            if ($alertaAlergia) {
+                if (empty($validado['confirmar_alergia'])) {
+                    return response()->json([
+                        'success' => false,
+                        'requires_confirmation' => true,
+                        'message' => 'Possível alergia do paciente a medicamento(s) desta receita.',
+                        'alergias_paciente' => $paciente->alergias,
+                        'conflitos' => $conflitos,
+                    ], 409);
+                }
+
+                if (mb_strlen(trim((string) ($validado['justificativa_alergia'] ?? ''))) < 10) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Indique a justificativa clínica (mínimo 10 caracteres) para prescrever apesar do alerta de alergia.',
+                    ], 422);
+                }
+            }
+
+            return DB::transaction(function () use ($validado, $alertaAlergia) {
                 // 1. Obter o médico logado e validar se ele existe
                 $user = auth()->user();
                 $medico = Medico::where('user_id', $user->id)->firstOrFail();
@@ -285,6 +320,8 @@ class MedicoController extends Controller
                     'medico_id'          => $medico->id,
                     'codigo_receita'     => $codigo_receita,
                     'observacoes_gerais' => $validado['observacoes_gerais'] ?? null,
+                    'alerta_alergia'        => $alertaAlergia,
+                    'justificativa_alergia' => $alertaAlergia ? trim($validado['justificativa_alergia']) : null,
                 ]);
 
                 // 4. Criar os itens da receita (Filhos)
@@ -302,7 +339,8 @@ class MedicoController extends Controller
         } catch (\Illuminate\Validation\ValidationException $e) {
             return response()->json(['success' => false, 'errors' => $e->errors()], 422);
         } catch (\Exception $e) {
-            return response()->json(['success' => false, 'message' => 'Erro interno ao salvar receita: ' . $e->getMessage()], 500);
+            report($e);
+            return response()->json(['success' => false, 'message' => 'Erro interno ao salvar receita. Tente novamente ou contacte o suporte.'], 500);
         }
     }
 
@@ -339,6 +377,10 @@ class MedicoController extends Controller
                 'conteudo'    => 'required|string', // O HTML do Quill
             ]);
 
+            if ($bloqueio = $this->bloquearSeEpisodioFechado($validado['episodio_id'])) {
+                return $bloqueio;
+            }
+
             return DB::transaction(function () use ($validado) {
                 // 1. Obter o médico logado (vinculado ao user)
                 $user = auth()->user();
@@ -352,7 +394,7 @@ class MedicoController extends Controller
                     'origem'      => 'interna',
                     'tipo'        => $validado['tipo'],
                     'titulo'      => $validado['titulo'] ?? $validado['tipo'],
-                    'conteudo'    => $validado['conteudo'],
+                    'conteudo'    => sanitizar_html($validado['conteudo']),
                     'status'      => 'activo'
                 ]);
 
@@ -367,9 +409,10 @@ class MedicoController extends Controller
         } catch (\Illuminate\Validation\ValidationException $e) {
             return response()->json(['success' => false, 'errors' => $e->errors()], 422);
         } catch (\Exception $e) {
+            report($e);
             return response()->json([
                 'success' => false,
-                'message' => 'Erro ao salvar documento: ' . $e->getMessage()
+                'message' => 'Erro ao salvar documento. Tente novamente ou contacte o suporte.'
             ], 500);
         }
     }

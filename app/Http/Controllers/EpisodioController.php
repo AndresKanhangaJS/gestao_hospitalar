@@ -22,12 +22,13 @@ class EpisodioController extends Controller
 
         // Filtro por Nome do Paciente ou Documento (Relacionamento)
         $query->when($request->search, function ($q, $search) {
-            $q->whereHas('paciente', function ($q) use ($search) {
-                $q->where('nome_completo', 'like', "%{$search}%")
-                ->orWhere('numero_documento', 'like', "%{$search}%");
-            })
-            // Também busca pelo código do atendimento se preferir
-            ->orWhere('codigo_atendimento', 'like', "%{$search}%");
+            // Agrupado: o OR não pode anular os restantes filtros
+            $q->where(function ($grupo) use ($search) {
+                $grupo->whereHas('paciente', function ($p) use ($search) {
+                    $p->where('nome_completo', 'like', "%{$search}%")
+                      ->orWhere('numero_documento', 'like', "%{$search}%");
+                })->orWhere('codigo_atendimento', 'like', "%{$search}%");
+            });
         });
 
         // Filtro por Tipo de Atendimento
@@ -57,11 +58,6 @@ class EpisodioController extends Controller
 
         $query->when($request->data_fim, function ($q, $fim) {
             $q->whereDate('created_at', '<=', $fim);
-        });
-
-        // Filtro por Situação (Aberto/Fechado)
-        $query->when($request->situacao, function ($q, $situacao) {
-            $q->where('situacao', $situacao);
         });
 
         // ORDENAÇÃO: Prioridade Clínica primeiro, depois Ordem de Chegada
@@ -188,7 +184,7 @@ class EpisodioController extends Controller
 
             // Gerar código único: EP-2026-0001
             $ano = date('Y');
-            $ultimo = Episodio::whereYear('created_at', $ano)->latest()->first();
+            $ultimo = Episodio::withTrashed()->whereYear('created_at', $ano)->orderByDesc('id')->lockForUpdate()->first();
             $sequencia = $ultimo ? (int) substr($ultimo->codigo_atendimento, -4) + 1 : 1;
             $codigo = "EP-{$ano}-" . str_pad($sequencia, 4, '0', STR_PAD_LEFT);
 
@@ -211,16 +207,16 @@ class EpisodioController extends Controller
             ], 201);
 
         } catch (\Illuminate\Validation\ValidationException $e) {
-            DB::rollBack();
             return response()->json([
                 'success' => false,
                 'errors'  => $e->errors()
             ], 422);
         } catch (\Exception $e) {
+            report($e);
             DB::rollBack();
             return response()->json([
                 'success' => false,
-                'message' => 'Erro interno ao abrir atendimento/episódio: ' . $e->getMessage()
+                'message' => 'Erro interno ao abrir atendimento/episódio. Tente novamente ou contacte o suporte.'
             ], 500);
         }
     }
@@ -232,15 +228,15 @@ class EpisodioController extends Controller
             // $id = descodificar($id);
 
             $validado = $request->validate([
-                'pa_sistolica'        => 'required|string',
-                'pa_diastolica'       => 'required|string',
-                'temperatura'         => 'nullable|numeric',
-                'peso'                => 'nullable|numeric',
-                'altura'              => 'nullable|numeric',
-                'frequencia_cardiaca' => 'nullable|integer',
-                'saturacao'           => 'nullable|integer',
-                'observacoes_triagem' => 'nullable|string',
-                'prioridade'          => 'required|string',
+                'pa_sistolica'        => 'required|integer|between:40,300',
+                'pa_diastolica'       => 'required|integer|between:20,200',
+                'temperatura'         => 'nullable|numeric|between:30,45',
+                'peso'                => 'nullable|numeric|between:0.3,500',
+                'altura'              => 'nullable|numeric|between:0.2,2.5',
+                'frequencia_cardiaca' => 'nullable|integer|between:20,300',
+                'saturacao'           => 'nullable|integer|between:0,100',
+                'observacoes_triagem' => 'nullable|string|max:2000',
+                'prioridade'          => 'required|in:Emergente,Muito Urgente,Urgente,Pouco Urgente,Não Urgente',
             ], [
                 'required' => 'O campo :attribute é obrigatório.',
                 'exists'   => 'O valor selecionado para :attribute é inválido.',
@@ -251,17 +247,22 @@ class EpisodioController extends Controller
 
             $episodio = Episodio::findOrFail($id);
 
+            if ($episodio->situacao === 'Fechado') {
+                DB::rollBack();
+                return response()->json(['success' => false, 'message' => 'Atendimento encerrado: não é possível alterar a triagem.'], 422);
+            }
+
             // Atualizar os dados do episódio
             $episodio->update([
                 'pa_sistolica'        => $validado['pa_sistolica'],
                 'pa_diastolica'       => $validado['pa_diastolica'],
-                'temperatura'         => $validado['temperatura'],
-                'peso'                => $validado['peso'],
-                'altura'              => $validado['altura'],
-                'frequencia_cardiaca' => $validado['frequencia_cardiaca'],
-                'saturacao'           => $validado['saturacao'],
+                'temperatura'         => $validado['temperatura'] ?? null,
+                'peso'                => $validado['peso'] ?? null,
+                'altura'              => $validado['altura'] ?? null,
+                'frequencia_cardiaca' => $validado['frequencia_cardiaca'] ?? null,
+                'saturacao'           => $validado['saturacao'] ?? null,
                 //'medico_id'           => $validado['medico_id'],
-                'observacoes_triagem' => $validado['observacoes_triagem'],
+                'observacoes_triagem' => $validado['observacoes_triagem'] ?? null,
                 'prioridade'          => $validado['prioridade'],
                 'situacao'            => 'Aguardando Atendimento', // Avança para o próximo estado
                 'user_id_triagem'     => auth()->id(),
@@ -276,19 +277,20 @@ class EpisodioController extends Controller
             ]);
 
         } catch (\Illuminate\Validation\ValidationException $e) {
-            DB::rollBack();
             return response()->json(['success' => false, 'errors' => $e->errors()], 422);
         } catch (\Exception $e) {
+            report($e);
             DB::rollBack();
             return response()->json([
                 'success' => false,
-                'message' => 'Erro ao salvar triagem: ' . $e->getMessage()
+                'message' => 'Erro ao salvar triagem. Tente novamente ou contacte o suporte.'
             ], 500);
         }
     }
 
     public function show(Episodio $episodio)
     {
+        \App\Models\AuditLog::registar('viewed', $episodio);
         $episodio->load([
             'paciente',
             'medico',
@@ -325,6 +327,7 @@ class EpisodioController extends Controller
             ]);
 
         } catch (\Exception $e) {
+            report($e);
             return response()->json(['status' => 'error', 'message' => 'Erro ao eliminar registo.'], 500);
         }
     }
@@ -366,7 +369,8 @@ class EpisodioController extends Controller
             ]);
 
         } catch (\Exception $e) {
-            return response()->json(['message' => 'Erro interno ao processar: ' . $e->getMessage()], 500);
+            report($e);
+            return response()->json(['message' => 'Erro interno ao processar. Tente novamente ou contacte o suporte.'], 500);
         }
     }
 }
