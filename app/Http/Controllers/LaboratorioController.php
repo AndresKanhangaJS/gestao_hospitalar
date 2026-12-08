@@ -88,8 +88,16 @@ class LaboratorioController extends Controller
         $request->validate([
             'requisicao_id' => 'required|exists:requisicao_exames,id',
             'resultados' => 'required|array',
-            'arquivo_anexo' => 'nullable|mimes:pdf,jpg,png|max:5120'
+            'arquivo_anexo' => 'nullable|mimes:pdf,jpg,jpeg,png|max:5120'
         ]);
+
+        $requisicaoAtual = RequisicaoExame::findOrFail($request->requisicao_id);
+        if ($requisicaoAtual->status === 'concluido') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Este laudo já foi publicado e não pode ser sobrescrito.'
+            ], 422);
+        }
 
         DB::beginTransaction();
         try {
@@ -97,7 +105,10 @@ class LaboratorioController extends Controller
             foreach ($request->resultados as $resultadoId => $valor) {
                 // Só atualizamos se o valor não for nulo (opcional, dependendo da sua regra)
                 if (!is_null($valor)) {
-                    ResultadoExame::where('id', $resultadoId)->update([
+                    // Só aceita resultados que pertencem a ESTA requisição
+                    ResultadoExame::where('id', $resultadoId)
+                        ->whereHas('requisicaoItem', fn ($q) => $q->where('requisicao_id', $requisicaoAtual->id))
+                        ->update([
                         'valor_resultado' => $valor,
                         'tecnico_id'      => auth()->id(),
                         'data_resultado'  => now(),
@@ -109,8 +120,10 @@ class LaboratorioController extends Controller
             // 2. Upload de Anexo com nome padronizado
             $path = null;
             if ($request->hasFile('arquivo_anexo')) {
-                $fileName = "req_{$request->requisicao_id}_" . time() . "." . $request->file('arquivo_anexo')->getClientOriginalExtension();
-                $path = $request->file('arquivo_anexo')->storeAs('exames/anexos', $fileName, 'public');
+                $ficheiro = $request->file('arquivo_anexo');
+                $fileName = "req_{$requisicaoAtual->id}_" . \Illuminate\Support\Str::uuid() . "." . $ficheiro->extension();
+                // Disco PRIVADO (storage/app/private): só acessível via rota autenticada
+                $path = $ficheiro->storeAs('exames/anexos', $fileName, 'local');
             }
 
             // 3. Finalizar a Requisição
@@ -128,9 +141,24 @@ class LaboratorioController extends Controller
             return response()->json(['success' => true, 'message' => 'Laudo publicado com sucesso!']);
 
         } catch (\Exception $e) {
+            report($e);
             DB::rollBack();
-            return response()->json(['success' => false, 'message' => 'Falha técnica: ' . $e->getMessage()], 500);
+            return response()->json(['success' => false, 'message' => 'Falha técnica. Tente novamente ou contacte o suporte.'], 500);
         }
+    }
+
+    /**
+     * Download autenticado do anexo de uma requisição (disco privado).
+     */
+    public function baixarAnexo($id)
+    {
+        $requisicao = RequisicaoExame::findOrFail(decodificar($id));
+
+        if (!$requisicao->arquivo_anexo || !Storage::disk('local')->exists($requisicao->arquivo_anexo)) {
+            abort(404);
+        }
+
+        return Storage::disk('local')->download($requisicao->arquivo_anexo);
     }
 
     public function imprimirResultadosExames($id)
@@ -155,9 +183,9 @@ class LaboratorioController extends Controller
         }
 
 
-        $prof_tecnico = Medico::where('user_id', $tecnico->id)
-                    ->select('id', 'nome_completo', 'numero_ordem')
-                    ->first();
+        $prof_tecnico = $tecnico
+            ? Medico::where('user_id', $tecnico->id)->select('id', 'nome_completo', 'numero_ordem')->first()
+            : null;
 
         $data = [
             'requisicao' => $requisicao,

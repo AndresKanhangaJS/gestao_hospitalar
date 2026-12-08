@@ -7,6 +7,7 @@ use App\Traits\HasHashId;
 
 class RequisicaoExame extends Model
 {
+    use \App\Traits\Auditable;
     use HasHashId;
 
     protected $fillable = [
@@ -18,6 +19,8 @@ class RequisicaoExame extends Model
         'observacoes_clinicas',
         'data_solicitacao',
         'data_resultado',
+        'observacoes_laboratorio',
+        'arquivo_anexo',
     ];
 
     // Uma requisição tem vários itens (exames específicos)

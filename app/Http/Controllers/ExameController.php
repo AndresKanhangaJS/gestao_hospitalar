@@ -83,12 +83,14 @@ class ExameController extends Controller
             ]);
 
         } catch (ValidationException $e) {
+            report($e);
             return response()->json(['success' => false, 'errors' => $e->errors()], 422);
         } catch (\Exception $e) {
+            report($e);
             DB::rollBack();
             return response()->json([
                 'success' => false,
-                'message' => 'Erro interno: ' . $e->getMessage()
+                'message' => 'Erro interno. Tente novamente ou contacte o suporte.'
             ], 500);
         }
     }
@@ -139,12 +141,14 @@ class ExameController extends Controller
             ]);
 
         } catch (ValidationException $e) {
+            report($e);
             return response()->json(['success' => false, 'errors' => $e->errors()], 422);
         } catch (\Exception $e) {
+            report($e);
             DB::rollBack();
             return response()->json([
                 'success' => false,
-                'message' => 'Erro ao atualizar: ' . $e->getMessage()
+                'message' => 'Erro ao atualizar. Tente novamente ou contacte o suporte.'
             ], 500);
         }
     }
@@ -186,6 +190,10 @@ class ExameController extends Controller
             'observacoes_clinicas' => 'nullable|string'
         ]);
 
+        if ($bloqueio = $this->bloquearSeEpisodioFechado($request->episodio_id)) {
+            return redirect()->back()->with('error', $bloqueio->getData()->message);
+        }
+
         DB::beginTransaction();
         try {
             // 1. Busca o médico cujo user_id é o ID do usuário logado
@@ -198,7 +206,7 @@ class ExameController extends Controller
 
             // 1. Criar o cabeçalho
             $requisicao = RequisicaoExame::create([
-                'codigo_requisicao' => 'REQ-' . date('Ymd') . '-' . strtoupper(Str::random(6)),
+                'codigo_requisicao' => proxima_sequencia('REQ'),
                 'episodio_id' => $request->episodio_id,
                 'medico_id' => $medico->id,
                 'prioridade' => $request->prioridade,
@@ -237,10 +245,11 @@ class ExameController extends Controller
             ]);
 
         } catch (\Exception $e) {
+            report($e);
             DB::rollBack();
             return response()->json([
                 'success' => false,
-                'message' => 'Erro ao guardar: ' . $e->getMessage()
+                'message' => 'Erro ao guardar. Tente novamente ou contacte o suporte.'
             ], 500);
         }
     }
