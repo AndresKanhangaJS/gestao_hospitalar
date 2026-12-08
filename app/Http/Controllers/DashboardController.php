@@ -26,27 +26,35 @@ class DashboardController extends Controller
         }
 
         // Se for Paciente
-        if ($user->hasRole('Paciente')) {
+        if ($user->hasRole('Paciente') && view()->exists('dashboard.paciente') && method_exists($this, 'getPacienteData')) {
             return view('dashboard.paciente', $this->getPacienteData($user));
         }
 
         // Dashboard Geral (Admin, Recepção, Enfermeiro, Laboratório ...)
-        $stats = [
-            'total'        => Paciente::count(),
-            'ativos'       => Paciente::where('status', 'activo')->count(),
-            'particulares' => Paciente::whereNull('seguradora_id')->count(),
-            'assegurados'  => Paciente::whereNotNull('seguradora_id')->count(),
-        ];
+        // Estatísticas de gestão em cache por 60s: evita várias contagens a cada carregamento
+        $dados = \Illuminate\Support\Facades\Cache::remember('dashboard.geral', 60, function () {
+            $stats = [
+                'total'        => Paciente::count(),
+                'ativos'       => Paciente::where('status', 'activo')->count(),
+                'particulares' => Paciente::whereNull('seguradora_id')->count(),
+                'assegurados'  => Paciente::whereNotNull('seguradora_id')->count(),
+            ];
 
-        $generos = Paciente::select('genero', DB::raw('count(*) as total'))
-            ->groupBy('genero')
-            ->pluck('total', 'genero');
+            $generos = Paciente::select('genero', DB::raw('count(*) as total'))
+                ->groupBy('genero')
+                ->pluck('total', 'genero');
 
-        $porSeguradora = Seguradora::withCount(['pacientes' => function($q) {
-                $q->where('status', 'activo');
-            }])
-            ->get()
-            ->where('pacientes_count', '>', 0);
+            $porSeguradora = Seguradora::withCount(['pacientes' => function ($q) {
+                    $q->where('status', 'activo');
+                }])
+                ->get()
+                ->where('pacientes_count', '>', 0)
+                ->values();
+
+            return compact('stats', 'generos', 'porSeguradora');
+        });
+
+        ['stats' => $stats, 'generos' => $generos, 'porSeguradora' => $porSeguradora] = $dados;
 
         return view('dashboard.index', compact('stats', 'generos', 'porSeguradora'));
     }

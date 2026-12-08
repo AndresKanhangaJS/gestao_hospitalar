@@ -20,13 +20,7 @@ class PacienteController extends Controller
 
         // 1. Busca Inteligente (Nome, Email, Documento, Telefone)
         if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function($q) use ($search) {
-                $q->where('nome_completo', 'LIKE', "%{$search}%")
-                ->orWhere('email', 'LIKE', "%{$search}%")
-                ->orWhere('numero_documento', 'LIKE', "%{$search}%")
-                ->orWhere('telefone', 'LIKE', "%{$search}%"); // Adicionado telefone
-            });
+            $query->pesquisar($request->search);
         }
 
         // 2. Filtro por Status
@@ -132,15 +126,17 @@ class PacienteController extends Controller
                 'errors'  => $e->errors()
             ], 422);
         } catch (\Exception $e) {
+            report($e);
             return response()->json([
                 'success' => false,
-                'message' => 'Erro interno ao processar a requisição: ' . $e->getMessage()
+                'message' => 'Erro interno ao processar a requisição. Tente novamente ou contacte o suporte.'
             ], 500);
         }
     }
 
     public function show(Paciente $paciente)
     {
+        \App\Models\AuditLog::registar('viewed', $paciente);
         // Carregamos quem criou e os episódios (ordenados pelos mais recentes)
         $paciente->load(['criador', 'atualizador', 'usuarioDeletou', 'seguradora', 'episodios' => function($query) {
             $query->latest();
@@ -184,9 +180,10 @@ class PacienteController extends Controller
             ], 200);
 
         } catch (\Exception $e) {
+            report($e);
             return response()->json([
                 'status'  => 'error',
-                'message' => 'Erro ao processar atualização: ' . $e->getMessage()
+                'message' => 'Erro ao processar atualização. Tente novamente ou contacte o suporte.'
             ], 500);
         }
     }
@@ -210,7 +207,8 @@ class PacienteController extends Controller
             // Retorna para a página anterior com os erros específicos
             return back()->with('import_errors', $failures);
         } catch (\Exception $e) {
-            return back()->with('error', 'Erro crítico: ' . $e->getMessage());
+            report($e);
+            return back()->with('error', 'Erro crítico. Tente novamente ou contacte o suporte.');
         }
     }
 

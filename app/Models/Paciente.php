@@ -11,6 +11,7 @@ use App\Traits\HasHashId;
 
 class Paciente extends Model
 {
+    use \App\Traits\Auditable;
     use SoftDeletes; use HasHashId;
 
     protected $table = 'pacientes';
@@ -25,6 +26,53 @@ class Paciente extends Model
     protected $casts = [
         'data_nascimento' => 'date',
     ];
+
+    /**
+     * Pesquisa de pacientes: nome por palavras/prefixos (FULLTEXT) e código,
+     * documento, telefone e e-mail por começo do valor (usa índices).
+     * Sem o índice FULLTEXT (migration por executar) recai no LIKE antigo.
+     */
+    public function scopePesquisar($query, ?string $termo)
+    {
+        $termo = trim((string) $termo);
+        if ($termo === '') {
+            return $query;
+        }
+
+        $comFulltext = \Illuminate\Support\Facades\Cache::remember('pacientes.tem_fulltext', 600, fn () =>
+            \Illuminate\Support\Facades\Schema::hasIndex('pacientes', 'ft_pacientes_nome')
+        );
+
+        // Palavras sem os operadores especiais do modo booleano
+        $palavras = array_values(array_filter(
+            preg_split('/\s+/u', preg_replace('/[\+\-<>()~*\"@]+/u', ' ', $termo)),
+            fn ($p) => $p !== ''
+        ));
+
+        return $query->where(function ($q) use ($termo, $palavras, $comFulltext) {
+            if ($comFulltext && $palavras) {
+                $longas = array_filter($palavras, fn ($p) => mb_strlen($p) >= 3);
+                $curtas = array_filter($palavras, fn ($p) => mb_strlen($p) < 3);
+
+                $q->where(function ($nome) use ($longas, $curtas) {
+                    if ($longas) {
+                        $booleano = implode(' ', array_map(fn ($p) => "+{$p}*", $longas));
+                        $nome->whereRaw('MATCH(nome_completo) AGAINST (? IN BOOLEAN MODE)', [$booleano]);
+                    }
+                    foreach ($curtas as $c) {
+                        $nome->where('nome_completo', 'like', "%{$c}%");
+                    }
+                });
+            } else {
+                $q->where('nome_completo', 'like', "%{$termo}%");
+            }
+
+            $q->orWhere('codigo_paciente', 'like', "{$termo}%")
+              ->orWhere('numero_documento', 'like', "{$termo}%")
+              ->orWhere('telefone', 'like', "{$termo}%")
+              ->orWhere('email', 'like', "{$termo}%");
+        });
+    }
 
     // Relacionamentos
     public function episodios(): HasMany
