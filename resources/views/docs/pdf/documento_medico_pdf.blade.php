@@ -84,7 +84,7 @@
     </div>
 
     <div class="content-body">
-        {!! $documento->conteudo !!}
+        {!! sanitizar_html($documento->conteudo) !!}
     </div>
 
     <div class="footer-signature">

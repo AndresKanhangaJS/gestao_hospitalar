@@ -9,9 +9,27 @@ use Spatie\Permission\Models\Permission;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password;
 
 class UserController extends Controller
 {
+    /** Papéis privilegiados que só um Super Administrador pode atribuir. */
+    private const PAPEIS_PRIVILEGIADOS = ['Super Administrador'];
+
+    private function regrasSenha(): Password
+    {
+        return Password::min(8)->letters()->mixedCase()->numbers();
+    }
+
+    /** Impede escalada de privilégios: só Super Administrador atribui papéis privilegiados. */
+    private function papeisNaoPermitidos(array $roles): bool
+    {
+        return count(array_intersect($roles, self::PAPEIS_PRIVILEGIADOS)) > 0
+            && !auth()->user()->hasRole('Super Administrador');
+    }
+
     public function index()
     {
         $usuarios = User::all();
@@ -28,11 +46,19 @@ class UserController extends Controller
             'roles.*' => ['exists:roles,name'],
         ]);
 
+        if ($this->papeisNaoPermitidos($validated['roles'])) {
+            abort(403, 'Não pode atribuir este papel.');
+        }
+
+        // Senha temporária aleatória (mostrada uma única vez); o utilizador é obrigado a trocá-la
+        $senhaTemporaria = Str::password(12, true, true, false);
+
         $user = User::create([
             'name' => $validated['name'],
             'email' => $validated['email'],
-            'password' => Hash::make('LGP25'),
+            'password' => Hash::make($senhaTemporaria),
             'status' => 'activo',
+            'must_change_password' => true,
         ]);
 
         // Associar papéis
@@ -40,7 +66,7 @@ class UserController extends Controller
 
         return redirect()
             ->route('users.index')
-            ->with('success', 'Usuário registado com sucesso.');
+            ->with('success', "Usuário registado. Senha temporária (anote, não será mostrada novamente): {$senhaTemporaria}");
     }
 
     public function edit(User $user)
@@ -69,6 +95,20 @@ class UserController extends Controller
             'roles' => ['required', 'array', 'min:1'],
             'roles.*' => ['exists:roles,name'],
         ]);
+
+        if ($this->papeisNaoPermitidos($validated['roles'])) {
+            abort(403, 'Não pode atribuir este papel.');
+        }
+
+        // Um Super Administrador só pode ser alterado por outro Super Administrador
+        if ($user->hasRole('Super Administrador') && !auth()->user()->hasRole('Super Administrador')) {
+            abort(403, 'Não pode alterar este utilizador.');
+        }
+
+        // Não permitir desactivar a própria conta
+        if (auth()->id() === $user->id && $validated['status'] !== 'activo') {
+            return back()->with('error', 'Não pode desactivar a sua própria conta.');
+        }
 
         $user->update([
             'name' => $validated['name'],
@@ -101,7 +141,7 @@ class UserController extends Controller
     public function destroy(User $user)
     {
         // 1. Segurança: impedir apagar super admin
-        if ($user->hasRole('admin')) {
+        if ($user->hasRole(self::PAPEIS_PRIVILEGIADOS)) {
             return response()->json([
                 'message' => 'Não é permitido eliminar um utilizador administrador.'
             ], 403);
@@ -144,7 +184,7 @@ class UserController extends Controller
         try {
             $request->validate([
                 'current_password' => ['required', 'current_password'],
-                'password' => ['required', 'confirmed', \Illuminate\Validation\Rules\Password::min(5)],
+                'password' => ['required', 'confirmed', $this->regrasSenha()],
             ], [
                 'current_password.current_password' => 'A senha atual está incorreta.',
                 'password.confirmed' => 'A confirmação da nova senha não coincide.',
@@ -169,9 +209,10 @@ class UserController extends Controller
                 'errors' => $e->errors()
             ], 422);
         } catch (\Exception $e) {
+            Log::error('Erro ao atualizar senha', ['user_id' => auth()->id(), 'erro' => $e->getMessage()]);
             return response()->json([
                 'success' => false,
-                'message' => 'Erro ao atualizar senha: ' . $e->getMessage()
+                'message' => 'Erro ao atualizar senha. Tente novamente.'
             ], 500);
         }
     }
@@ -185,7 +226,7 @@ class UserController extends Controller
     {
         $request->validate([
             'current_password' => ['required', 'current_password'],
-            'password' => ['required', 'confirmed', \Illuminate\Validation\Rules\Password::min(5)],
+            'password' => ['required', 'confirmed', $this->regrasSenha()],
         ]);
 
         $user = Auth::user();

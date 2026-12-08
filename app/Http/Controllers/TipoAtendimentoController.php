@@ -61,11 +61,13 @@ class TipoAtendimentoController extends Controller
             return response()->json(['success' => true, 'message' => 'Tipo de atendimento registado com sucesso!']);
 
         } catch (ValidationException $e) {
+            report($e);
             DB::rollBack();
             return response()->json(['success' => false, 'errors' => $e->errors()], 422);
         } catch (\Exception $e) {
+            report($e);
             DB::rollBack();
-            return response()->json(['success' => false, 'message' => 'Erro interno: ' . $e->getMessage()], 500);
+            return response()->json(['success' => false, 'message' => 'Erro interno. Tente novamente ou contacte o suporte.'], 500);
         }
     }
 
@@ -93,11 +95,13 @@ class TipoAtendimentoController extends Controller
             return response()->json(['success' => true, 'message' => 'Atualizado com sucesso!']);
 
         } catch (ValidationException $e) {
+            report($e);
             DB::rollBack();
             return response()->json(['success' => false, 'errors' => $e->errors()], 422);
         } catch (\Exception $e) {
+            report($e);
             DB::rollBack();
-            return response()->json(['success' => false, 'message' => 'Erro ao atualizar: ' . $e->getMessage()], 500);
+            return response()->json(['success' => false, 'message' => 'Erro ao atualizar. Tente novamente ou contacte o suporte.'], 500);
         }
     }
 }

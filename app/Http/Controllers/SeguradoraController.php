@@ -111,13 +111,15 @@ class SeguradoraController extends Controller
             ]);
 
         } catch (ValidationException $e) {
+            report($e);
             DB::rollBack();
             return response()->json(['success' => false, 'errors' => $e->errors()], 422);
         } catch (\Exception $e) {
+            report($e);
             DB::rollBack();
             return response()->json([
                 'success' => false,
-                'message' => 'Erro ao registar: ' . $e->getMessage()
+                'message' => 'Erro ao registar. Tente novamente ou contacte o suporte.'
             ], 500);
         }
     }
@@ -162,9 +164,11 @@ class SeguradoraController extends Controller
             return response()->json(['status' => 'success', 'message' => 'Convénio atualizado com sucesso!']);
 
         } catch (ValidationException $e) {
+            report($e);
             return response()->json(['success' => false, 'errors' => $e->errors()], 422);
         } catch (\Exception $e) {
-            return response()->json(['status' => 'error', 'message' => 'Erro ao atualizar: ' . $e->getMessage()], 500);
+            report($e);
+            return response()->json(['status' => 'error', 'message' => 'Erro ao atualizar. Tente novamente ou contacte o suporte.'], 500);
         }
     }
 }

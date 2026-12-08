@@ -10,7 +10,7 @@ use App\Http\Controllers\UserController;
 // });
 
 Route::get('/login', [AuthController::class, 'loginForm'])->name('login');
-Route::post('/login', [AuthController::class, 'login']);
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
 
 // Route::middleware('guest')->group(function () {
 //     Route::get('/login', [AuthController::class, 'loginForm'])->name('login');
@@ -40,5 +40,8 @@ Route::middleware('auth')->group(function () {
         require __DIR__.'/modulos/pacientes.php';
         require __DIR__.'/modulos/medicos.php';
         require __DIR__.'/modulos/exames.php';
+        require __DIR__.'/modulos/estoque.php';
+        require __DIR__.'/modulos/farmacia.php';
+        require __DIR__.'/modulos/faturacao.php';
     });
 });

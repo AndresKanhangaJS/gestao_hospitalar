@@ -40,8 +40,9 @@ class AuthController extends Controller
             ], 422);
         }
 
-        // 2. Tentativa de Login
-        if (!Auth::attempt($validator->validated(), $request->boolean('remember'))) {
+        // 2. Tentativa de Login (apenas contas activas)
+        $credenciais = $validator->validated() + ['status' => 'activo'];
+        if (!Auth::attempt($credenciais, $request->boolean('remember'))) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Email ou senha incorretos.',

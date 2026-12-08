@@ -71,13 +71,15 @@ class EmpresaController extends Controller
             ]);
 
         } catch (ValidationException $e) {
+            report($e);
             DB::rollBack();
             return response()->json(['success' => false, 'errors' => $e->errors()], 422);
         } catch (\Exception $e) {
+            report($e);
             DB::rollBack();
             return response()->json([
                 'success' => false,
-                'message' => 'Erro ao registar: ' . $e->getMessage()
+                'message' => 'Erro ao registar. Tente novamente ou contacte o suporte.'
             ], 500);
         }
     }
@@ -142,13 +144,15 @@ class EmpresaController extends Controller
             ]);
 
         } catch (ValidationException $e) {
+            report($e);
             DB::rollBack();
             return response()->json(['success' => false, 'errors' => $e->errors()], 422);
         } catch (\Exception $e) {
+            report($e);
             DB::rollBack();
             return response()->json([
                 'success' => false,
-                'message' => 'Erro ao atualizar: ' . $e->getMessage()
+                'message' => 'Erro ao atualizar. Tente novamente ou contacte o suporte.'
             ], 500);
         }
     }
